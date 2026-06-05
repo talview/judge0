@@ -48,9 +48,27 @@ class IsolateJob < ApplicationJob
     cleanup(raise_exception = false)
   ensure
     call_callback
+    record_metrics
   end
 
   private
+
+  # Emit Prometheus metrics for the finished submission (SRE-3266). Wrapped so a
+  # metrics failure can never break job execution or the result callback — the
+  # rescue swallows everything and only logs. Reads the final state off
+  # `submission` after perform/verify have set status, time and wall_time.
+  def record_metrics
+    return unless submission
+
+    language = submission.language&.name || "unknown"
+    status = submission.status&.name || "unknown"
+
+    Yabeda.judge0.submissions_total.increment({ language: language, status: status })
+    Yabeda.judge0.isolate_cpu_seconds.measure({ language: language }, submission.time.to_f) if submission.time
+    Yabeda.judge0.isolate_wall_seconds.measure({ language: language }, submission.wall_time.to_f) if submission.wall_time
+  rescue Exception => e
+    Rails.logger.warn("[metrics] record_metrics failed for submission #{submission&.id}: #{e.class}: #{e.message}")
+  end
 
   def initialize_workdir
     @box_id = submission.id%2147483647

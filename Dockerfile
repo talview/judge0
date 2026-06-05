@@ -52,6 +52,10 @@ RUN apt-get update && \
 
 EXPOSE 2358
 
+# Prometheus metrics exporter port on the consumer pod (SRE-3266). The API pod
+# serves /metrics on 2358; the consumer has no web server and serves it here.
+EXPOSE 9394
+
 WORKDIR /api
 
 COPY Gemfile* ./
