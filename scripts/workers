@@ -9,6 +9,7 @@ export | sudo tee /api/environment
 run_resque=1
 resque_pid=0
 scheduler_pid=0
+metrics_pid=0
 
 date_now() {
     echo -n $(date +"%Y-%m-%d-%H-%M-%S")
@@ -17,6 +18,7 @@ date_now() {
 exit_gracefully() {
     echo "[$(date_now)] Killing workers."
     run_resque=0
+    [[ $metrics_pid -ne 0 ]] && kill -SIGTERM $metrics_pid &> /dev/null
     kill -SIGQUIT $(pgrep -P $resque_pid)
     kill -SIGTERM $resque_pid
 }
@@ -24,6 +26,16 @@ exit_gracefully() {
 trap exit_gracefully SIGTERM SIGINT
 
 mkdir -p tmp/pids &> /dev/null
+
+# Prometheus exporter (SRE-3266). The consumer pod has no web server; the
+# resque forks write to the shared DirectFileStore and this Rack app serves the
+# aggregate on $METRICS_PORT. Started once, outside the restart loop, so a
+# resque worker restart doesn't churn the exporter.
+if [[ "${METRICS_ENABLED:-true}" == "true" ]]; then
+    echo "[$(date_now)] Starting metrics exporter on :${METRICS_PORT}."
+    bundle exec rackup metrics.ru -o 0.0.0.0 -p "${METRICS_PORT}" &
+    metrics_pid=$!
+fi
 while [[ $run_resque -eq 1 ]]; do
     echo "[$(date_now)] Starting scheduler."
     if ! ps -p $scheduler_pid &> /dev/null; then

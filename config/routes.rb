@@ -1,5 +1,14 @@
+require "yabeda/prometheus/exporter"
+
 Rails.application.routes.draw do
   root 'home#index'
+
+  # Prometheus scrape endpoint (SRE-3266). Mounted as a Rack app, which is
+  # intentionally OUTSIDE the controller auth chain — authentication is a
+  # SessionsController `before_action`, so a mounted endpoint bypasses it and
+  # in-cluster Prometheus can scrape without the public X-Auth-Token. This is
+  # NOT exposed via ingress; it is reachable only inside the cluster.
+  mount Yabeda::Prometheus::Exporter.new, at: "/metrics"
 
   resources :submissions, only: [:index, :show, :create, :destroy], param: :token do
     post 'batch', to: 'submissions#batch_create', on: :collection
