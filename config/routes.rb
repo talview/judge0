@@ -1,14 +1,14 @@
-require "yabeda/prometheus/exporter"
-
 Rails.application.routes.draw do
   root 'home#index'
 
-  # Prometheus scrape endpoint (SRE-3266). Mounted as a Rack app, which is
-  # intentionally OUTSIDE the controller auth chain — authentication is a
-  # SessionsController `before_action`, so a mounted endpoint bypasses it and
-  # in-cluster Prometheus can scrape without the public X-Auth-Token. This is
-  # NOT exposed via ingress; it is reachable only inside the cluster.
-  mount Yabeda::Prometheus::Exporter.new, at: "/metrics"
+  # NOTE: the Prometheus /metrics endpoint is served by Rack MIDDLEWARE
+  # (Yabeda::Prometheus::Exporter, wired in config/application.rb), NOT a mounted
+  # route. In yabeda-prometheus 0.9.1 the Exporter is a subclass of
+  # Prometheus::Middleware::Exporter (initialize(app, opts)) — `mount …new` passed
+  # 0 args and crashed the API at boot (SRE-3266 incident). Running it as
+  # middleware also keeps /metrics OUTSIDE the controller auth chain (auth is a
+  # SessionsController before_action), so in-cluster Prometheus scrapes without
+  # the public X-Auth-Token. Not exposed via ingress.
 
   resources :submissions, only: [:index, :show, :create, :destroy], param: :token do
     post 'batch', to: 'submissions#batch_create', on: :collection
