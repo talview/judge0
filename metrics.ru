@@ -11,4 +11,9 @@
 require ::File.expand_path("config/environment", __dir__)
 require "yabeda/prometheus/exporter"
 
-run Yabeda::Prometheus::Exporter.new
+# `Exporter` is Rack middleware (subclass of Prometheus::Middleware::Exporter),
+# not a standalone app — calling `.new` here passes 0 args and crashes
+# (SRE-3266). `rack_app` wraps it in a Rack::Builder that serves the aggregated
+# DirectFileStore metrics at /metrics (the upstream middleware default path the
+# consumer ServiceMonitor scrapes).
+run Yabeda::Prometheus::Exporter.rack_app

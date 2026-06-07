@@ -13,6 +13,8 @@ require "rails/test_unit/railtie"
 
 Bundler.require(*Rails.groups)
 
+require "yabeda/prometheus/exporter"
+
 module Judge0API
   class Application < Rails::Application
     config.api_only = true
@@ -21,6 +23,15 @@ module Judge0API
     end
 
     config.active_job.queue_adapter = :resque
+
+    # Prometheus /metrics for the API pod (SRE-3266). Yabeda::Prometheus::Exporter
+    # is Rack middleware (subclass of Prometheus::Middleware::Exporter); mounted
+    # here it intercepts GET /metrics and serves the aggregated DirectFileStore
+    # metrics at the upstream default path, BEFORE the router. That keeps it
+    # outside the controller auth chain (auth is a SessionsController
+    # before_action), so in-cluster Prometheus scrapes without the public
+    # X-Auth-Token. Not exposed via ingress — reachable only inside the cluster.
+    config.middleware.use Yabeda::Prometheus::Exporter
 
     config.middleware.insert_before 0, Rack::Cors do
       origins = []
